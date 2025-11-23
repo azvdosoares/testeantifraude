@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Avaliação de Redes — Segurança Total</title>
+<style>
+  :root{
+    --bg:#f4f7fb; --card:#ffffff; --accent:#2563eb; --muted:#6b7280;
+  }
+  *{box-sizing:border-box; -webkit-user-select:none; user-select:none;}
+  html,body{height:100%; margin:0; font-family:Inter, "Segoe UI", Arial; background:var(--bg); color:#111;}
+  .wrap{min-height:100vh; display:flex; align-items:center; justify-content:center; padding:24px;}
+  .card{width:100%; max-width:880px; background:var(--card); border-radius:14px; padding:26px; box-shadow:0 10px 30px rgba(16,24,40,0.06);}
+  header{display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:18px;}
+  h1{font-size:20px; margin:0;}
+  .timers{display:flex; gap:12px; align-items:center;}
+  .timer{background:var(--accent); color:#fff; padding:8px 12px; border-radius:10px; font-weight:600; min-width:150px; text-align:center;}
+  .timer.secondary{background:#0f172a; min-width:180px;}
+  main{display:grid; grid-template-columns:1fr 320px; gap:20px; align-items:start;}
+  .qbox{padding:18px; border-radius:12px; background:linear-gradient(180deg,#fff,#fbfdff); box-shadow:0 6px 18px rgba(16,24,40,0.03);}
+  .question{font-size:18px; font-weight:700; margin-bottom:12px;}
+  .options label{display:block; padding:12px; margin-bottom:10px; border-radius:10px; background:#f1f5f9; cursor:pointer; transition:all .15s;}
+  .options input{margin-right:10px;}
+  .options label:hover{transform:translateY(-2px); background:#e6eefc;}
+  .controls{display:flex; gap:10px; margin-top:14px;}
+  .btn{flex:1; padding:12px 14px; border-radius:10px; border:0; cursor:pointer; font-weight:700;}
+  .btn.next{background:var(--accent); color:#fff;}
+  .btn.finish{background:#0f172a; color:#fff;}
+  .side{padding:18px; border-radius:12px; background:#fff; box-shadow:0 6px 18px rgba(16,24,40,0.03);}
+  .meta{font-size:14px; color:var(--muted); margin-bottom:16px;}
+  .progress{height:10px; background:#eef2ff; border-radius:999px; overflow:hidden; margin-bottom:12px;}
+  .bar{height:100%; background:linear-gradient(90deg,#2563eb,#4f46e5); width:0%;}
+  footer{margin-top:18px; text-align:center; font-size:13px; color:var(--muted);}
+  /* small screens */
+  @media(max-width:880px){ main{grid-template-columns:1fr; } .timers{flex-direction:column; align-items:flex-end;} .timer{min-width:140px;} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card" id="app">
+    <header>
+      <h1>📘 Avaliação de Redes — 10 Questões</h1>
+      <div class="timers">
+        <div id="globalTimer" class="timer secondary">Tempo total: 60:00</div>
+        <div id="questionTimer" class="timer">Tempo questão: 06:00</div>
+      </div>
+    </header>
+
+    <main>
+      <section class="qbox" id="qArea">
+        <!-- conteúdo das questões injetado por JS -->
+      </section>
+
+      <aside class="side">
+        <div class="meta">Progresso</div>
+        <div class="progress"><div id="progBar" class="bar"></div></div>
+        <div class="meta">Questão <span id="qIndex">0</span> de 10</div>
+        <div style="margin-top:8px;">
+          <button id="nextBtn" class="btn next" style="width:100%;">Avançar ➜</button>
+          <button id="finishBtn" class="btn finish" style="width:100%; margin-top:10px;">Finalizar prova</button>
+        </div>
+        <div style="margin-top:14px; font-size:13px; color:var(--muted);">
+          ⚠️ Ao sair da aba, a prova será bloqueada. Não é possível voltar a questões anteriores.
+        </div>
+      </aside>
+    </main>
+
+    <footer>Criação AZSOS Engenharia — Segurança Total</footer>
+  </div>
+</div>
+
+<script>
+/* ============================
+   CONFIGURAÇÕES E DADOS
+   ============================ */
+const Q_TIME = 360;        // 6 min por questão (segundos)
+const GLOBAL_TIME = 3600;  // 1 hora total (segundos)
+const TOTAL_Q = 10;
+
+const questoes = [
+  { q:"1. Qual a função do cabo de rede?", a:["Transmitir dados entre dispositivos","Fornecer energia","Armazenar arquivos","Converter áudio"] },
+  { q:"2. O que é par trançado?", a:["Fios entrelaçados para reduzir interferência","Fibra óptica","Cabo coaxial","Placa de rede"] },
+  { q:"3. Qual a função da blindagem metálica (STP)?", a:["Reduzir interferências eletromagnéticas","Aumentar velocidade","Diminuir latência","Substituir RJ-45"] },
+  { q:"4. O que significa UTP?", a:["Unshielded Twisted Pair (sem blindagem)","Universal Transmission Protocol","Unilateral Twisted Pair","Ultra Transfer Point"] },
+  { q:"5. Qual cabo é mais comum em LANs atuais?", a:["Par trançado (Cat5e/Cat6)","Coaxial","Fibra multimodo","Cabo telefônico"] },
+  { q:"6. Característica principal da fibra óptica?", a:["Transmite sinais via luz, baixa perda","Alta perda em longas distâncias","É sempre mais barata","Usa sinais elétricos"] },
+  { q:"7. Qual categoria suporta maiores velocidades com conforto?", a:["Cat6 ou superior","Cat3","Cat1","Cat2"] },
+  { q:"8. Qual conector é o padrão em cabos UTP?", a:["RJ-45","RJ-11","BNC","SC"] },
+  { q:"9. Para que serve um cabo crossover?", a:["Conectar dois dispositivos iguais (ex: PC-PC)","Conectar PC a switch","Levar energia","Conectar modem ao roteador"] },
+  { q:"10. Qual padrão de fiação é mais usado (ordem de cores)?", a:["568B","568A","T568C","Direita-Esquerda"] }
+];
+
+/* ============================
+   ESTADO DA PROVA
+   ============================ */
+let index = 0;
+let qTimeLeft = Q_TIME;
+let globalTimeLeft = GLOBAL_TIME;
+let qTimer = null;
+let globalTimer = null;
+let respostas = {}; // {0: "A", 1:"B", ...}
+let blocked = false;
+
+/* ============================
+   ANTI-REOPEN / SINGLE-SESSION
+   ============================ */
+const SESSION_KEY = "avaliacao_rede_session_active_v1";
+if (localStorage.getItem(SESSION_KEY) === "blocked") {
+  // já houve tentativa / prova bloqueada anteriormente
+  document.body.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100vh;"><h2 style="text-align:center;">Sessão inválida — prova bloqueada.</h2></div>';
+  throw new Error("Sessão bloqueada");
+}
+// marca que sessão foi iniciada (impede reabrir em outra aba)
+localStorage.setItem(SESSION_KEY, "active");
+
+/* ============================
+   DOM REFERÊNCIAS
+   ============================ */
+const qArea = document.getElementById("qArea");
+const qIndexEl = document.getElementById("qIndex");
+const progBar = document.getElementById("progBar");
+const nextBtn = document.getElementById("nextBtn");
+const finishBtn = document.getElementById("finishBtn");
+const qTimerEl = document.getElementById("questionTimer");
+const gTimerEl = document.getElementById("globalTimer");
+
+/* ============================
+   FUNÇÕES DE RENDER
+   ============================ */
+function renderQuestion(i){
+  const Q = questoes[i];
+  qArea.innerHTML = `
+    <div class="question">${Q.q}</div>
+    <div class="options">
+      ${Q.a.map((alt,idx)=>`
+        <label>
+          <input type="radio" name="resp" value="${idx}">
+          <span>${String.fromCharCode(65+idx)})</span> ${alt}
+        </label>`).join("")}
+    </div>
+  `;
+  qIndexEl.textContent = (i+1) + "/" + TOTAL_Q;
+  updateProgress();
+  // remove qualquer seleção anterior (não permitir voltar)
+}
+
+/* atualiza barra de progresso */
+function updateProgress(){
+  const percent = Math.round((index/TOTAL_Q) * 100);
+  progBar.style.width = percent + "%";
+}
+
+/* ============================
+   TIMERs
+   ============================ */
+function startQuestionTimer(){
+  clearInterval(qTimer);
+  qTimeLeft = Q_TIME;
+  qTimerEl.textContent = formatTime(qTimeLeft, true);
+  qTimer = setInterval(()=>{
+    qTimeLeft--;
+    qTimerEl.textContent = formatTime(qTimeLeft, true);
+    if (qTimeLeft <= 0){
+      clearInterval(qTimer);
+      // auto-avança e registra nada se não respondeu
+      saveAnswer(null);
+      goNext();
+    }
+  },1000);
+}
+
+function startGlobalTimer(){
+  clearInterval(globalTimer);
+  gTimerEl.textContent = "Tempo total: " + formatTime(globalTimeLeft,false);
+  globalTimer = setInterval(()=>{
+    globalTimeLeft--;
+    gTimerEl.textContent = "Tempo total: " + formatTime(globalTimeLeft,false);
+    if (globalTimeLeft <= 0){
+      clearInterval(globalTimer);
+      blockTest("⏰ Tempo total esgotado. Prova finalizada e bloqueada.");
+    }
+  },1000);
+}
+
+function formatTime(sec, onlyMMSS){
+  if (onlyMMSS){
+    const m = String(Math.floor(sec/60)).padStart(2,"0");
+    const s = String(sec%60).padStart(2,"0");
+    return `Tempo questão: ${m}:${s}`;
+  } else {
+    const h = String(Math.floor(sec/3600)).padStart(2,"0");
+    const m = String(Math.floor((sec%3600)/60)).padStart(2,"0");
+    const s = String(sec%60).padStart(2,"0");
+    return `${h}:${m}:${s}`;
+  }
+}
+
+/* ============================
+   INATIVIDADE 30s
+   ============================ */
+let inactivityTimer = null;
+function resetInactivity(){
+  clearTimeout(inactivityTimer);
+  inactivityTimer = setTimeout(()=>{
+    blockTest("⏱ 30 segundos de inatividade. Prova bloqueada.");
+  },30000);
+}
+
+/* ============================
+   SALVAR / AVANÇAR / FINALIZAR
+   ============================ */
+function saveAnswer(val){
+  // capture value from radio if val === null then read radio
+  let chosen = val;
+  if (val === undefined){
+    const el = document.querySelector('input[name="resp"]:checked');
+    chosen = el ? el.value : null;
+  }
+  respostas[index] = chosen; // can be null
+  // opcional: salvar localmente de forma incremental
+  localStorage.setItem("avaliacao_rede_respostas_v1", JSON.stringify(respostas));
+}
+
+function goNext(){
+  if (blocked) return;
+  // guarda resposta atual antes de avançar (se não salvou)
+  saveAnswer();
+  index++;
+  if (index >= TOTAL_Q){
+    finishTest();
+    return;
+  }
+  renderQuestion(index);
+  startQuestionTimer();
+}
+
+function finishTest(){
+  // salvar e finalizar
+  saveAnswer();
+  // salvar meta: finalizado
+  localStorage.setItem("avaliacao_rede_finalizado_v1", JSON.stringify({
+    respostas, finishedAt: new Date().toISOString()
+  }));
+  // marca sessão como encerrada para não recriar sessão
+  localStorage.setItem(SESSION_KEY, "blocked");
+  alert("✔ Avaliação concluída! Respostas registradas localmente.");
+  // bloquear após finalizar para evitar reuso
+  blockTest("✅ Avaliação finalizada com sucesso.");
+}
+
+/* ============================
+   BLOQUEAR TESTE
+   ============================ */
+function blockTest(message){
+  if (blocked) return;
+  blocked = true;
+  // marca sessão bloqueada
+  localStorage.setItem(SESSION_KEY, "blocked");
+  // salva respostas parciais
+  localStorage.setItem("avaliacao_rede_respostas_v1", JSON.stringify(respostas));
+  // apresenta mensagem e limpa timers
+  document.getElementById("app").innerHTML = `<div style="padding:40px;text-align:center;font-size:20px;">${message}</div>`;
+  clearInterval(qTimer);
+  clearInterval(globalTimer);
+  clearTimeout(inactivityTimer);
+  try{ window.close(); }catch(e){}
+}
+
+/* ============================
+   HISTÓRICO / IMPEDIR VOLTAR
+   ============================ */
+history.pushState({page: "avaliacao"}, "", "");
+window.addEventListener("popstate", function(e){
+  // impede voltar
+  history.pushState({page: "avaliacao"}, "", "");
+  blockTest("⛔ Ação inválida: tentar voltar. Prova bloqueada.");
+});
+
+/* ============================
+   DETECTION: SAIR DE ABA / FOCUS PERDIDO
+   ============================ */
+document.addEventListener("visibilitychange", ()=> {
+  if (document.hidden) blockTest("⚠️ Você saiu da aba/aplicativo. Prova bloqueada.");
+});
+window.addEventListener("blur", ()=> {
+  // alguns browsers disparam blur ao abrir devtools; bloquear
+  blockTest("⚠️ Foco perdido (aba/janela). Prova bloqueada.");
+});
+window.addEventListener("pagehide", ()=> blockTest("⚠️ Página escondida/oculta. Prova bloqueada."));
+window.addEventListener("freeze", ()=> blockTest("⚠️ Página congelada pelo browser. Prova bloqueada."));
+
+/* ============================
+   BLOQUEIOS DE TECLADO/CONTEXTMENU/COPY
+   ============================ */
+document.addEventListener("contextmenu", e=> e.preventDefault());
+document.addEventListener("copy", e=> e.preventDefault());
+document.addEventListener("cut", e=> e.preventDefault());
+document.addEventListener("paste", e=> e.preventDefault());
+document.addEventListener("selectstart", e=> e.preventDefault());
+
+document.addEventListener("keydown", (e) => {
+  resetInactivity();
+  const key = e.key.toLowerCase();
+  // bloquear F12
+  if (e.key === "F12") { e.preventDefault(); blockTest("⛔ Abertura de ferramentas detectada. Prova bloqueada."); }
+  // Ctrl/Cmd combos
+  if ((e.ctrlKey || e.metaKey) && ["c","x","v","u","s","a","p"].includes(key)) {
+    e.preventDefault();
+    blockTest("⛔ Atalho proibido detectado. Prova bloqueada.");
+  }
+  // Ctrl+Shift+I/J/C
+  if (e.ctrlKey && e.shiftKey && ["i","j","c"].includes(key)){ e.preventDefault(); blockTest("⛔ Abertura de ferramentas detectada. Prova bloqueada."); }
+});
+
+/* ============================
+   EVENTOS TOUCH / MOUSE
+   ============================ */
+["mousemove","mousedown","touchstart","touchmove","scroll","keydown"].forEach(evt=>{
+  document.addEventListener(evt, resetInactivity, {passive:true});
+});
+
+/* ============================
+   BOTÕES
+   ============================ */
+nextBtn.addEventListener("click", ()=>{
+  // registra resposta atual; não permite avançar sem? aqui permite avançar mesmo sem resposta.
+  saveAnswer();
+  goNext();
+});
+
+finishBtn.addEventListener("click", ()=>{
+  if(confirm("Deseja finalizar a prova agora?")) finishTest();
+});
+
+/* ============================
+   INICIALIZAÇÃO
+   ============================ */
+function init(){
+  // checa se já foi finalizado antes
+  if (localStorage.getItem("avaliacao_rede_finalizado_v1")){
+    document.body.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100vh;"><h2>Prova já finalizada anteriormente.</h2></div>';
+    return;
+  }
+  renderQuestion(index);
+  startQuestionTimer();
+  startGlobalTimer();
+  resetInactivity();
+}
+
+/* start */
+init();
+
+/* ============================
+   AVISOS ADICIONAIS (opcionais)
+   ============================ */
+// salva respostas periodicamente (fallback)
+setInterval(()=> {
+  if (!blocked) localStorage.setItem("avaliacao_rede_respostas_v1", JSON.stringify(respostas));
+}, 5000);
+
+</script>
+</body>
+</html>
+
